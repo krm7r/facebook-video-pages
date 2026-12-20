@@ -116,56 +116,28 @@ async function readError(response) {
 }
 
 async function downloadOne(url, index, row, signal) {
-  setRowState(row, "working", "جارٍ التجهيز", "نتحقق من الرابط ونطلب نسخة HD…");
-  const response = await fetch("/api/download", {
-    method: "POST",
-    headers: { "Content-Type": "application/json", "Accept": "video/mp4, application/json" },
-    body: JSON.stringify({ url }),
+  setRowState(row, "working", "جارٍ التجهيز", "نستخرج رابط التنزيل الآمن…");
+  const response = await fetch(`/api/resolve?url=${encodeURIComponent(url)}`, {
+    method: "GET",
+    headers: { "Accept": "application/json" },
     signal,
     cache: "no-store",
     credentials: "same-origin"
   });
+  if (!response.ok) throw new Error(await readError(response));
+  const data = await response.json();
+  if (!data.ok || typeof data.url !== "string") throw new Error("لم يصل رابط تنزيل صالح.");
 
-  const contentType = (response.headers.get("content-type") || "").toLowerCase();
-  if (!response.ok || contentType.includes("application/json")) {
-    throw new Error(await readError(response));
-  }
-  if (!response.body) throw new Error("لم يصل ملف قابل للتنزيل من الخدمة.");
-
-  const total = Number(response.headers.get("content-length")) || 0;
-  const reader = response.body.getReader();
-  const chunks = [];
-  let loaded = 0;
-  setRowState(row, "working", "جارٍ التنزيل", total ? "تم استلام رابط الملف…" : "يتم استلام ملف الفيديو…", 0);
-
-  try {
-    while (true) {
-      const { done, value } = await reader.read();
-      if (done) break;
-      chunks.push(value);
-      loaded += value.byteLength;
-      const percent = total ? Math.min(100, Math.floor((loaded / total) * 100)) : 0;
-      const sizeText = `${(loaded / (1024 * 1024)).toFixed(1)} م.ب`;
-      const detail = total ? `تم تنزيل ${sizeText} — ${toArabicDigits(percent)}٪` : `تم تنزيل ${sizeText}`;
-      setRowState(row, "working", "جارٍ التنزيل", detail, percent);
-    }
-  } catch (error) {
-    await reader.cancel().catch(() => {});
-    throw error;
-  }
-
-  if (!loaded) throw new Error("الملف المستلم فارغ.");
-  const blob = new Blob(chunks, { type: "video/mp4" });
-  const objectUrl = URL.createObjectURL(blob);
+  setRowState(row, "working", "جاهز للتنزيل", "تم العثور على نسخة الفيديو؛ يبدأ التنزيل الآن.");
   const anchor = document.createElement("a");
-  anchor.href = objectUrl;
+  anchor.href = data.url;
   anchor.download = filenameForUrl(url, index);
-  anchor.rel = "noopener";
+  anchor.rel = "noopener noreferrer";
+  anchor.target = "_blank";
   document.body.append(anchor);
   anchor.click();
   anchor.remove();
-  window.setTimeout(() => URL.revokeObjectURL(objectUrl), 30_000);
-  setRowState(row, "done", "اكتمل", `تم تنزيل الملف — ${(loaded / (1024 * 1024)).toFixed(1)} م.ب`);
+  setRowState(row, "done", "بدأ التنزيل", "يفتح ملف الفيديو من مصدره المباشر.");
 }
 
 textarea.addEventListener("input", updateCount);

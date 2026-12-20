@@ -112,6 +112,26 @@ function guardMp4(body) {
   }));
 }
 
+async function resolveVideoUrl(sourceUrl, env, request) {
+  const endpoint = typeof env.FLOADER_API === "string" && env.FLOADER_API.trim() ? env.FLOADER_API.trim() : FLOADER_API;
+  const lookupUrl = new URL(endpoint);
+  lookupUrl.searchParams.set("url", sourceUrl);
+  const lookup = await fetch(lookupUrl, { headers: { Accept: "text/html,application/xhtml+xml,application/json", "User-Agent": "Mozilla/5.0 (compatible; facebook-video-pages/1.0)" }, redirect: "follow", signal: request.signal });
+  if (!lookup.ok) throw new Error("تعذر الاتصال بخدمة استخراج الفيديو. حاول مرة أخرى لاحقًا.");
+  return extractDownloadUrl(await lookup.text());
+}
+
+async function resolve(request, env) {
+  const sourceUrl = new URL(request.url).searchParams.get("url")?.trim() || "";
+  if (!isFacebookUrl(sourceUrl)) return jsonResponse(400, "unsupported_url", "الرابط غير مدعوم. استخدم رابط HTTPS من Facebook أو fb.watch.");
+  try {
+    const directUrl = await resolveVideoUrl(sourceUrl, env, request);
+    return Response.json({ ok: true, url: directUrl }, { headers: { "Cache-Control": "no-store" } });
+  } catch (error) {
+    return jsonResponse(502, "resolver_failed", error instanceof Error ? error.message : "تعذر استخراج رابط الفيديو.");
+  }
+}
+
 async function download(request, env) {
   let raw;
   try { raw = await request.text(); } catch { return jsonResponse(400, "invalid_body", "تعذر قراءة بيانات الطلب."); }
@@ -121,12 +141,7 @@ async function download(request, env) {
   const url = typeof payload?.url === "string" ? payload.url.trim() : "";
   if (!isFacebookUrl(url)) return jsonResponse(400, "unsupported_url", "الرابط غير مدعوم. استخدم رابط HTTPS من Facebook أو fb.watch.");
   try {
-    const endpoint = typeof env.FLOADER_API === "string" && env.FLOADER_API.trim() ? env.FLOADER_API.trim() : FLOADER_API;
-    const lookupUrl = new URL(endpoint);
-    lookupUrl.searchParams.set("url", url);
-    const lookup = await fetch(lookupUrl, { headers: { Accept: "text/html,application/xhtml+xml,application/json", "User-Agent": "Mozilla/5.0 (compatible; facebook-video-pages/1.0)" }, redirect: "follow", signal: request.signal });
-    if (!lookup.ok) return jsonResponse(502, "resolver_unavailable", "تعذر الاتصال بخدمة استخراج الفيديو. حاول مرة أخرى لاحقًا.");
-    const directUrl = extractDownloadUrl(await lookup.text());
+    const directUrl = await resolveVideoUrl(url, env, request);
     const media = await fetch(directUrl, { headers: { Accept: "video/mp4,application/octet-stream;q=0.9,*/*;q=0.5" }, redirect: "follow", signal: request.signal });
     if (!media.ok || !media.body || !isCdnUrl(media.url || directUrl)) return jsonResponse(502, "video_unavailable", "تعذر استلام ملف الفيديو من المصدر.");
     const type = (media.headers.get("content-type") || "").toLowerCase();
@@ -146,7 +161,21 @@ async function download(request, env) {
 export default {
   async fetch(request, env) {
     const url = new URL(request.url);
+    if (url.pathname === "/api/resolve") {
+      if (request.method !== "GET") return jsonResponse(405, "method_not_allowed", "استخدم GET لهذا المسار.");
+      return resolve(request, env);
+    }
     if (url.pathname === "/api/download") {
+      if (request.method === "GET") {
+        const sourceUrl = url.searchParams.get("url")?.trim() || "";
+        if (!isFacebookUrl(sourceUrl)) return jsonResponse(400, "unsupported_url", "الرابط غير مدعوم. استخدم رابط HTTPS من Facebook أو fb.watch.");
+        try {
+          const directUrl = await resolveVideoUrl(sourceUrl, env, request);
+          return new Response(null, { status: 302, headers: { Location: directUrl, "Cache-Control": "no-store" } });
+        } catch (error) {
+          return jsonResponse(502, "resolver_failed", error instanceof Error ? error.message : "تعذر استخراج رابط الفيديو.");
+        }
+      }
       if (request.method !== "POST") return jsonResponse(405, "method_not_allowed", "استخدم POST لهذا المسار.");
       return download(request, env);
     }
