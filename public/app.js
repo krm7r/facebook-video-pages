@@ -14,7 +14,7 @@ let stopRequested = false;
 let activeController = null;
 
 function parseLinks(value) {
-  return value.split(/[\s,;]+/u).map((item) => item.trim()).filter(Boolean);
+  return [...new Set(value.split(/[\s,;]+/u).map((item) => item.trim()).filter(Boolean))];
 }
 
 function isSupportedFacebookUrl(value) {
@@ -52,92 +52,93 @@ function setRunning(running) {
   if (!running) activeController = null;
 }
 
-function makeResultRow(url) {
+function makeResultRow(url, index) {
   const item = document.createElement("li");
   item.className = "result";
   item.dataset.state = "pending";
 
   const main = document.createElement("div");
   main.className = "result-main";
+  const number = document.createElement("span");
+  number.className = "result-number";
+  number.textContent = toArabicDigits(index);
+  const content = document.createElement("div");
+  content.className = "result-content";
   const linkText = document.createElement("span");
   linkText.className = "result-url";
   linkText.textContent = url;
   linkText.title = url;
   const detail = document.createElement("span");
   detail.className = "result-detail";
-  detail.textContent = "في قائمة الانتظار";
-  main.append(linkText, detail);
+  detail.textContent = "بانتظار المعالجة";
+  content.append(linkText, detail);
+  main.append(number, content);
 
   const badge = document.createElement("span");
   badge.className = "result-badge";
-  badge.textContent = "بانتظار البدء";
+  badge.textContent = "قيد الانتظار";
 
-  const progress = document.createElement("progress");
-  progress.className = "result-progress";
-  progress.max = 100;
-  progress.value = 0;
-  progress.hidden = true;
-  progress.setAttribute("aria-label", "تقدم تنزيل الفيديو");
+  const media = document.createElement("div");
+  media.className = "result-media";
+  media.hidden = true;
+  const video = document.createElement("video");
+  video.className = "result-video";
+  video.controls = true;
+  video.preload = "metadata";
+  video.setAttribute("playsinline", "");
+  video.setAttribute("aria-label", `معاينة الفيديو ${index}`);
+  media.append(video);
 
-  item.append(main, badge, progress);
+  const actions = document.createElement("div");
+  actions.className = "result-actions";
+  actions.hidden = true;
+  const downloadButton = document.createElement("a");
+  downloadButton.className = "button button-download";
+  downloadButton.textContent = "تنزيل هذا الفيديو";
+  downloadButton.target = "_blank";
+  downloadButton.rel = "noopener noreferrer";
+  downloadButton.setAttribute("download", `facebook-video-${index}.mp4`);
+  actions.append(downloadButton);
+
+  item.append(main, badge, media, actions);
   resultsList.append(item);
-  return { item, detail, badge, progress };
+  return { item, detail, badge, media, video, actions, downloadButton };
 }
 
-function setRowState(row, state, badge, detail, progress = null) {
+function setRowState(row, state, badge, detail) {
   row.item.dataset.state = state;
   row.badge.textContent = badge;
   row.detail.textContent = detail;
-  if (progress === null) {
-    row.progress.hidden = true;
-  } else {
-    row.progress.hidden = false;
-    row.progress.value = progress;
-  }
-}
-
-function filenameForUrl(value, index) {
-  try {
-    const parts = new URL(value).pathname.split("/").filter(Boolean);
-    const last = (parts.at(-1) || `video-${index}`).replace(/[^a-zA-Z0-9_-]/g, "").slice(0, 80);
-    return `${last || `facebook-video-${index}`}.mp4`;
-  } catch {
-    return `facebook-video-${index}.mp4`;
-  }
 }
 
 async function readError(response) {
   try {
     const data = await response.json();
-    return typeof data.error === "string" ? data.error : "تعذر إكمال التنزيل.";
+    return typeof data.error === "string" ? data.error : "تعذر تجهيز الفيديو.";
   } catch {
-    return "تعذر إكمال التنزيل. حاول مرة أخرى لاحقًا.";
+    return "تعذر تجهيز الفيديو. حاول مرة أخرى لاحقًا.";
   }
 }
 
-async function downloadOne(url, index, row, signal) {
-  setRowState(row, "working", "جارٍ التجهيز", "نستخرج رابط التنزيل الآمن…");
+async function resolveOne(url, index, row, signal) {
+  setRowState(row, "working", "جارٍ التجهيز", "نبحث عن نسخة قابلة للمعاينة…");
   const response = await fetch(`/api/resolve?url=${encodeURIComponent(url)}`, {
-    method: "GET",
-    headers: { "Accept": "application/json" },
+    headers: { Accept: "application/json" },
     signal,
     cache: "no-store",
     credentials: "same-origin"
   });
   if (!response.ok) throw new Error(await readError(response));
   const data = await response.json();
-  if (!data.ok || typeof data.url !== "string") throw new Error("لم يصل رابط تنزيل صالح.");
+  if (!data.ok || typeof data.url !== "string") throw new Error("لم يصل رابط فيديو صالح للمعاينة.");
 
-  setRowState(row, "working", "جاهز للتنزيل", "تم العثور على نسخة الفيديو؛ يبدأ التنزيل الآن.");
-  const anchor = document.createElement("a");
-  anchor.href = data.url;
-  anchor.download = filenameForUrl(url, index);
-  anchor.rel = "noopener noreferrer";
-  anchor.target = "_blank";
-  document.body.append(anchor);
-  anchor.click();
-  anchor.remove();
-  setRowState(row, "done", "بدأ التنزيل", "يفتح ملف الفيديو من مصدره المباشر.");
+  row.video.src = data.url;
+  row.video.load();
+  row.downloadButton.href = data.url;
+  row.downloadButton.download = `facebook-video-${index}.mp4`;
+  row.media.hidden = false;
+  row.actions.hidden = false;
+  setRowState(row, "ready", "جاهز للمعاينة", "شغّل المعاينة، ثم اضغط «تنزيل هذا الفيديو» عند اختيارك.");
 }
 
 textarea.addEventListener("input", updateCount);
@@ -157,7 +158,7 @@ clearButton.addEventListener("click", () => {
 cancelButton.addEventListener("click", () => {
   if (!isRunning) return;
   stopRequested = true;
-  setFeedback("جارٍ إيقاف التنزيل الحالي…");
+  setFeedback("جارٍ إيقاف تجهيز المعاينات…");
   activeController?.abort();
 });
 
@@ -170,7 +171,7 @@ startButton.addEventListener("click", async () => {
     return;
   }
   if (links.length > MAX_LINKS) {
-    setFeedback(`الحد الأقصى ${toArabicDigits(MAX_LINKS)} رابط في الدفعة. قلّل عدد الروابط ثم حاول مجددًا.`, "error");
+    setFeedback(`الحد الأقصى ${toArabicDigits(MAX_LINKS)} رابط في الدفعة الواحدة.`, "error");
     return;
   }
 
@@ -178,48 +179,43 @@ startButton.addEventListener("click", async () => {
   resultsList.replaceChildren();
   resultsSummary.textContent = "";
   resultsSection.hidden = false;
-  const rows = links.map((url) => ({ url, row: makeResultRow(url), valid: isSupportedFacebookUrl(url) }));
-  const validCount = rows.filter((entry) => entry.valid).length;
-  const invalidCount = rows.length - validCount;
-  let successCount = 0;
-  let failureCount = invalidCount;
-  let completedCount = 0;
+  const rows = links.map((url, index) => ({ url, row: makeResultRow(url, index + 1), valid: isSupportedFacebookUrl(url) }));
+  const validRows = rows.filter((entry) => entry.valid);
+  let readyCount = 0;
+  let failedCount = rows.length - validRows.length;
 
   for (const entry of rows) {
-    if (!entry.valid) setRowState(entry.row, "unsupported", "رابط غير مدعوم", "استخدم رابط HTTPS من Facebook أو fb.watch.");
+    if (!entry.valid) {
+      setRowState(entry.row, "unsupported", "رابط غير مدعوم", "استخدم رابط HTTPS من Facebook أو fb.watch.");
+      failedCount += 0;
+    }
   }
 
-  if (!validCount) {
+  if (!validRows.length) {
     resultsSummary.textContent = "لا توجد روابط مدعومة.";
     setFeedback("تحقق من الروابط؛ نسمح بروابط Facebook وfb.watch الآمنة فقط.", "error");
     return;
   }
 
   setRunning(true);
-  setFeedback("ستتم معالجة الروابط المدعومة واحدًا تلو الآخر.");
+  setFeedback("نجهّز المعاينات بالترتيب. لن يبدأ أي تنزيل تلقائيًا.");
   try {
-    for (let index = 0; index < rows.length; index += 1) {
-      const entry = rows[index];
-      if (!entry.valid) continue;
+    for (const entry of validRows) {
       if (stopRequested) break;
-
       activeController = new AbortController();
       try {
-        await downloadOne(entry.url, index + 1, entry.row, activeController.signal);
-        successCount += 1;
+        await resolveOne(entry.url, rows.indexOf(entry) + 1, entry.row, activeController.signal);
+        readyCount += 1;
       } catch (error) {
         if (stopRequested || error.name === "AbortError") {
-          setRowState(entry.row, "cancelled", "تم الإيقاف", "أوقفتَ هذه الدفعة.");
+          setRowState(entry.row, "cancelled", "تم الإيقاف", "يمكنك إعادة المحاولة من زر البدء.");
           break;
         }
-        failureCount += 1;
-        const message = error instanceof Error ? error.message : "تعذر تنزيل هذا الفيديو.";
-        setRowState(entry.row, "error", "تعذر التنزيل", message);
+        failedCount += 1;
+        setRowState(entry.row, "error", "تعذر التجهيز", error instanceof Error ? error.message : "تعذر تجهيز هذا الفيديو.");
       } finally {
         activeController = null;
-        completedCount += 1;
-        const percent = Math.round((completedCount / validCount) * 100);
-        resultsSummary.textContent = `اكتمل ${toArabicDigits(completedCount)} من ${toArabicDigits(validCount)} رابط مدعوم`;
+        resultsSummary.textContent = `جاهز ${toArabicDigits(readyCount)} من ${toArabicDigits(validRows.length)} للمعاينة والتنزيل`;
       }
     }
   } finally {
@@ -227,15 +223,10 @@ startButton.addEventListener("click", async () => {
   }
 
   if (stopRequested) {
-    for (const entry of rows) {
-      if (entry.valid && entry.row.item.dataset.state === "pending") {
-        setRowState(entry.row, "cancelled", "لم يبدأ", "تم إيقاف الدفعة قبل الوصول لهذا الرابط.");
-      }
-    }
-    setFeedback(`أُوقفت الدفعة. اكتمل تنزيل ${toArabicDigits(successCount)} ملف.`, "normal");
-  } else if (failureCount === 0) {
-    setFeedback(`اكتملت التنزيلات بنجاح: ${toArabicDigits(successCount)} ملف.`, "success");
+    setFeedback(`تم الإيقاف. أصبح ${toArabicDigits(readyCount)} فيديو جاهزًا للاختيار.`);
+  } else if (failedCount === 0) {
+    setFeedback(`تم تجهيز ${toArabicDigits(readyCount)} معاينة. اختر الفيديو الذي تريد تنزيله.`, "success");
   } else {
-    setFeedback(`اكتمل التنزيل: ${toArabicDigits(successCount)} نجاح، ${toArabicDigits(failureCount)} لم يكتمل. راجع حالة كل رابط.`, "normal");
+    setFeedback(`تم تجهيز ${toArabicDigits(readyCount)} فيديو، وتعذر تجهيز ${toArabicDigits(failedCount)}. راجع حالة كل رابط.`);
   }
 });
