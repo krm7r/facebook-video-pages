@@ -11,7 +11,7 @@ export function isYouTubeUrl(value) {
   } catch { return false; }
 }
 
-async function postForm(server, path, fields, signal) {
+async function postForm(server, path, fields, signal, allowEmpty = false) {
   const body = new URLSearchParams(fields);
   const response = await fetch(`https://s${server}.notube.net/${path}`, {
     method: "POST",
@@ -27,7 +27,7 @@ async function postForm(server, path, fields, signal) {
   });
   if (!response.ok) throw new Error(`noTube ${path}: HTTP ${response.status}`);
   const text = await response.text();
-  if (!text.trim()) throw new Error(`noTube ${path}: empty response`);
+  if (!text.trim() && !allowEmpty) throw new Error(`noTube ${path}: empty response`);
   return text;
 }
 
@@ -49,7 +49,7 @@ export async function prepareYouTubeDownload(sourceUrl, signal) {
       if (file.retour !== "OK" || !file.token) throw new Error(file.retour || "recover_file failed");
 
       // noTube requires conversion for the YouTube HLS/video source before final download.
-      await postForm(server, "conversion.php", { token: file.token }, signal);
+      await postForm(server, "conversion.php", { token: file.token }, signal, true);
       return { server, token: file.token, title: weight.titre_mp4 || "YouTube video" };
     } catch (error) {
       if (error?.name === "AbortError") throw error;
