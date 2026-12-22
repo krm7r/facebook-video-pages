@@ -17,11 +17,12 @@ function parseLinks(value) {
   return [...new Set(value.split(/[\s,;]+/u).map((item) => item.trim()).filter(Boolean))];
 }
 
-function isSupportedFacebookUrl(value) {
+function isSupportedVideoUrl(value) {
   try {
     const parsed = new URL(value);
     const host = parsed.hostname.toLowerCase();
-    const allowedHost = host === "facebook.com" || host.endsWith(".facebook.com") || host === "fb.watch";
+    const allowedHost = host === "facebook.com" || host.endsWith(".facebook.com") || host === "fb.watch"
+      || host === "youtube.com" || host === "www.youtube.com" || host === "m.youtube.com" || host === "youtu.be";
     return parsed.protocol === "https:" && allowedHost && !parsed.username && !parsed.password;
   } catch {
     return false;
@@ -97,7 +98,7 @@ function makeResultRow(url, index) {
   downloadButton.textContent = "تنزيل هذا الفيديو";
   downloadButton.target = "_blank";
   downloadButton.rel = "noopener noreferrer";
-  downloadButton.setAttribute("download", `facebook-video-${index}.mp4`);
+  downloadButton.setAttribute("download", `video-${index}.mp4`);
   actions.append(downloadButton);
 
   item.append(main, badge, media, actions);
@@ -135,7 +136,7 @@ async function resolveOne(url, index, row, signal) {
   row.video.src = data.url;
   row.video.load();
   row.downloadButton.href = data.url;
-  row.downloadButton.download = `facebook-video-${index}.mp4`;
+  row.downloadButton.download = `video-${index}.mp4`;
   row.media.hidden = false;
   row.actions.hidden = false;
   setRowState(row, "ready", "جاهز للمعاينة", "شغّل المعاينة، ثم اضغط «تنزيل هذا الفيديو» عند اختيارك.");
@@ -179,21 +180,21 @@ startButton.addEventListener("click", async () => {
   resultsList.replaceChildren();
   resultsSummary.textContent = "";
   resultsSection.hidden = false;
-  const rows = links.map((url, index) => ({ url, row: makeResultRow(url, index + 1), valid: isSupportedFacebookUrl(url) }));
+  const rows = links.map((url, index) => ({ url, row: makeResultRow(url, index + 1), valid: isSupportedVideoUrl(url) }));
   const validRows = rows.filter((entry) => entry.valid);
   let readyCount = 0;
   let failedCount = rows.length - validRows.length;
 
   for (const entry of rows) {
     if (!entry.valid) {
-      setRowState(entry.row, "unsupported", "رابط غير مدعوم", "استخدم رابط HTTPS من Facebook أو fb.watch.");
+      setRowState(entry.row, "unsupported", "رابط غير مدعوم", "استخدم رابط HTTPS من Facebook أو YouTube.");
       failedCount += 0;
     }
   }
 
   if (!validRows.length) {
     resultsSummary.textContent = "لا توجد روابط مدعومة.";
-    setFeedback("تحقق من الروابط؛ نسمح بروابط Facebook وfb.watch الآمنة فقط.", "error");
+    setFeedback("تحقق من الروابط؛ نسمح بروابط Facebook وYouTube الآمنة فقط.", "error");
     return;
   }
 

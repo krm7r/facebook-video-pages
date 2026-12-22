@@ -1,3 +1,4 @@
+import { isYouTubeUrl, prepareYouTubeDownload, noTubeDownloadUrl } from "./_youtube.js";
 const FLOADER_API = "https://floader.net/php/api/api.php";
 const MAX_FILE_BYTES = 95 * 1024 * 1024;
 const MAX_REQUEST_BYTES = 8192;
@@ -121,12 +122,19 @@ async function resolveVideoUrl(sourceUrl, env, request) {
   return extractDownloadUrl(await lookup.text());
 }
 
+async function resolveYouTubeUrl(sourceUrl, request) {
+  const prepared = await prepareYouTubeDownload(sourceUrl, request.signal);
+  return noTubeDownloadUrl(prepared.token, "ar");
+}
+
 async function resolve(request, env) {
   const sourceUrl = new URL(request.url).searchParams.get("url")?.trim() || "";
-  if (!isFacebookUrl(sourceUrl)) return jsonResponse(400, "unsupported_url", "الرابط غير مدعوم. استخدم رابط HTTPS من Facebook أو fb.watch.");
+  if (!isFacebookUrl(sourceUrl) && !isYouTubeUrl(sourceUrl)) return jsonResponse(400, "unsupported_url", "الرابط غير مدعوم. استخدم رابط HTTPS من Facebook أو YouTube.");
   try {
-    const directUrl = await resolveVideoUrl(sourceUrl, env, request);
-    return Response.json({ ok: true, url: directUrl }, { headers: { "Cache-Control": "no-store" } });
+    const directUrl = isYouTubeUrl(sourceUrl)
+      ? await resolveYouTubeUrl(sourceUrl, request)
+      : await resolveVideoUrl(sourceUrl, env, request);
+    return Response.json({ ok: true, url: directUrl, external: isYouTubeUrl(sourceUrl) }, { headers: { "Cache-Control": "no-store" } });
   } catch (error) {
     return jsonResponse(502, "resolver_failed", error instanceof Error ? error.message : "تعذر استخراج رابط الفيديو.");
   }
@@ -139,7 +147,15 @@ async function download(request, env) {
   let payload;
   try { payload = JSON.parse(raw); } catch { return jsonResponse(400, "invalid_json", "صيغة الطلب غير صالحة."); }
   const url = typeof payload?.url === "string" ? payload.url.trim() : "";
-  if (!isFacebookUrl(url)) return jsonResponse(400, "unsupported_url", "الرابط غير مدعوم. استخدم رابط HTTPS من Facebook أو fb.watch.");
+  if (!isFacebookUrl(url) && !isYouTubeUrl(url)) return jsonResponse(400, "unsupported_url", "الرابط غير مدعوم. استخدم رابط HTTPS من Facebook أو YouTube.");
+  if (isYouTubeUrl(url)) {
+    try {
+      const finalUrl = await resolveYouTubeUrl(url, request);
+      return new Response(null, { status: 302, headers: { Location: finalUrl, "Cache-Control": "no-store" } });
+    } catch (error) {
+      return jsonResponse(502, "youtube_resolver_failed", error instanceof Error ? error.message : "تعذر تجهيز فيديو YouTube.");
+    }
+  }
   try {
     const directUrl = await resolveVideoUrl(url, env, request);
     const media = await fetch(directUrl, { headers: { Accept: "video/mp4,application/octet-stream;q=0.9,*/*;q=0.5" }, redirect: "follow", signal: request.signal });
@@ -168,9 +184,11 @@ export default {
     if (url.pathname === "/api/download") {
       if (request.method === "GET") {
         const sourceUrl = url.searchParams.get("url")?.trim() || "";
-        if (!isFacebookUrl(sourceUrl)) return jsonResponse(400, "unsupported_url", "الرابط غير مدعوم. استخدم رابط HTTPS من Facebook أو fb.watch.");
+        if (!isFacebookUrl(sourceUrl) && !isYouTubeUrl(sourceUrl)) return jsonResponse(400, "unsupported_url", "الرابط غير مدعوم. استخدم رابط HTTPS من Facebook أو YouTube.");
         try {
-          const directUrl = await resolveVideoUrl(sourceUrl, env, request);
+          const directUrl = isYouTubeUrl(sourceUrl)
+            ? await resolveYouTubeUrl(sourceUrl, request)
+            : await resolveVideoUrl(sourceUrl, env, request);
           return new Response(null, { status: 302, headers: { Location: directUrl, "Cache-Control": "no-store" } });
         } catch (error) {
           return jsonResponse(502, "resolver_failed", error instanceof Error ? error.message : "تعذر استخراج رابط الفيديو.");

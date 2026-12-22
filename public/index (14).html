@@ -1,0 +1,107 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="theme-color" content="#f4f8f7">
+    <meta name="description" content="صفحة بسيطة لتنزيل فيديوهات Facebook وYouTube المتاحة لك.">
+    <title>نزّلها — تنزيل فيديوهات Facebook وYouTube</title>
+    <link rel="stylesheet" href="/styles.css">
+    <script src="/app.js" defer></script>
+  </head>
+  <body>
+    <a class="skip-link" href="#main">تخطَّ إلى المحتوى</a>
+    <div class="site-shell">
+      <header class="topbar">
+        <a class="brand" href="/" aria-label="نزّلها، الصفحة الرئيسية">
+          <span class="brand-mark" aria-hidden="true">
+            <svg viewBox="0 0 40 40" fill="none">
+              <rect x="4" y="5" width="32" height="25" rx="7" stroke="currentColor" stroke-width="2.4" />
+              <path d="M20 12v14m0 0 5-5m-5 5-5-5M13 34h14" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" />
+            </svg>
+          </span>
+          <span class="brand-name">نزّلها</span>
+        </a>
+        <span class="topbar-note"><span class="status-dot"></span> أداة مجانية، بلا تسجيل دخول</span>
+      </header>
+
+      <main id="main">
+        <section class="intro" aria-labelledby="page-title">
+          <p class="eyebrow"><span class="eyebrow-line"></span> تنزيل واضح وبسيط</p>
+          <h1 id="page-title">الفيديو اللي تحتاجه،<br><span>يصير عندك.</span></h1>
+          <p class="intro-copy">الصق روابطك، شاهد معاينة كل فيديو، ثم نزّل الفيديو الذي تختاره فقط.</p>
+          <div class="trust-row" aria-label="معلومات عن الأداة">
+            <span><svg viewBox="0 0 20 20" aria-hidden="true"><path d="m5 10 3.2 3.2L15.5 6" /></svg> روابط متعددة</span>
+            <span><svg viewBox="0 0 20 20" aria-hidden="true"><path d="m5 10 3.2 3.2L15.5 6" /></svg> معاينة قبل التنزيل</span>
+            <span><svg viewBox="0 0 20 20" aria-hidden="true"><path d="m5 10 3.2 3.2L15.5 6" /></svg> تنزيل اختياري</span>
+          </div>
+        </section>
+
+        <section class="workspace" aria-label="منطقة تنزيل الفيديو">
+          <div class="form-panel">
+            <div class="panel-heading">
+              <div>
+                <p class="step-label">الخطوة ١ <span>من ٢</span></p>
+                <h2>أضف روابط الفيديو</h2>
+              </div>
+              <span class="link-count" id="input-count">٠ / ١٠٠</span>
+            </div>
+
+            <label class="visually-hidden" for="video-links">روابط فيديو Facebook أو YouTube</label>
+            <div class="textarea-wrap">
+              <span class="textarea-icon" aria-hidden="true">
+                <svg viewBox="0 0 24 24" fill="none"><path d="M10 13.5a4.5 4.5 0 0 0 6.36 0l3-3a4.5 4.5 0 0 0-6.36-6.36l-1.72 1.72M14 10.5a4.5 4.5 0 0 0-6.36 0l-3 3A4.5 4.5 0 0 0 11 19.86l1.72-1.72" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" /></svg>
+              </span>
+              <textarea id="video-links" rows="5" spellcheck="false" autocomplete="off" autocapitalize="off" placeholder="الصق رابط فيديو هنا…&#10;مثال: https://www.youtube.com/watch?v=…"></textarea>
+              <span class="textarea-hint">رابط واحد في كل سطر، أو افصل بينها بفاصلة</span>
+            </div>
+
+            <div class="form-actions">
+              <button class="button button-primary" id="start-button" type="button">
+                <span>ابدأ التنزيل</span>
+                <svg viewBox="0 0 20 20" fill="none" aria-hidden="true"><path d="M10 3v10m0 0 4-4m-4 4-4-4M4 16.5h12" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" /></svg>
+              </button>
+              <button class="button button-quiet" id="clear-button" type="button">مسح الروابط</button>
+              <button class="button button-cancel" id="cancel-button" type="button" hidden>إيقاف الدفعة</button>
+            </div>
+
+              <p class="form-feedback" id="feedback" role="status" aria-live="polite">أضف حتى ١٠٠ رابط، ولن يبدأ أي تنزيل قبل اختيارك.</p>
+          </div>
+
+          <aside class="side-panel" aria-label="معلومات الاستخدام">
+            <div class="side-icon" aria-hidden="true">
+              <svg viewBox="0 0 32 32" fill="none"><path d="M16 4.5 26 8v7.2c0 6-4.2 10.4-10 12.3C10.2 25.6 6 21.2 6 15.2V8l10-3.5Z" stroke="currentColor" stroke-width="1.8" /><path d="m11.7 15.8 2.8 2.8 5.8-6.1" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" /></svg>
+            </div>
+            <h3>قبل ما تبدأ</h3>
+            <ul class="tips-list">
+              <li><span class="tip-number">١</span><span>استخدم روابط تقدر تشوف الفيديو من خلالها.</span></li>
+              <li><span class="tip-number">٢</span><span>ستظهر معاينة مستقلة لكل فيديو جاهز.</span></li>
+              <li><span class="tip-number">٣</span><span>اضغط تنزيل الفيديو الذي اخترته فقط.</span></li>
+            </ul>
+            <div class="notice-card">
+              <span class="notice-icon" aria-hidden="true">!</span>
+              <p>نزّل فقط المحتوى الذي تملكه أو تملك إذنًا بتنزيله. الفيديوهات الخاصة أو المحمية غير مدعومة.</p>
+            </div>
+          </aside>
+        </section>
+
+        <section class="results-section" id="results-section" aria-labelledby="results-title" hidden>
+          <div class="results-heading">
+            <div>
+              <p class="step-label">الخطوة ٢ <span>من ٢</span></p>
+              <h2 id="results-title">حالة الروابط</h2>
+            </div>
+            <span class="results-summary" id="results-summary" aria-live="polite"></span>
+          </div>
+          <ol class="results-list" id="results-list"></ol>
+        </section>
+      </main>
+
+      <footer class="footer">
+        <span>نزّلها — أداة بسيطة للمحتوى المصرّح به</span>
+        <span class="footer-separator" aria-hidden="true">•</span>
+        <span>نستخدم خدمة خارجية لاستخراج رابط الفيديو</span>
+      </footer>
+    </div>
+  </body>
+</html>
