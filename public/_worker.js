@@ -1,4 +1,4 @@
-import { isYouTubeUrl, prepareYouTubeDownload, noTubeDownloadUrl } from "./_youtube.js";
+import { isYouTubeUrl, prepareYouTubeDownload, noTubeDownloadUrl, noTubeDirectUrl } from "./_youtube.js";
 const FLOADER_API = "https://floader.net/php/api/api.php";
 const MAX_FILE_BYTES = 95 * 1024 * 1024;
 const MAX_REQUEST_BYTES = 8192;
@@ -117,21 +117,21 @@ async function resolveVideoUrl(sourceUrl, env, request) {
   const endpoint = typeof env.FLOADER_API === "string" && env.FLOADER_API.trim() ? env.FLOADER_API.trim() : FLOADER_API;
   const lookupUrl = new URL(endpoint);
   lookupUrl.searchParams.set("url", sourceUrl);
-  const lookup = await fetch(lookupUrl, { headers: { Accept: "text/html,application/xhtml+xml,application/json", "User-Agent": "Mozilla/5.0 (compatible; facebook-video-pages/1.0)" }, redirect: "follow", signal: request.signal });
-  if (!lookup.ok) throw new Error("تعذر الاتصال بخدمة استخراج الفيديو. حاول مرة أخرى لاحقًا.");
-  const body = await lookup.text();
-  try {
-    return extractDownloadUrl(body);
-  } catch (error) {
-    // تشخيص مؤقت: يعرض بداية رد الخدمة لمعرفة سبب الفشل
-    const snippet = body.replace(/<(script|style)\b[\s\S]*?<\/\1\s*>/gi, " ").replace(/<[^>]*>/g, " ").replace(/\s+/g, " ").trim().slice(0, 300);
-    throw new Error(`${error.message} [رد الخدمة ${lookup.status}: ${snippet || "فارغ"}]`);
+  // الخدمة قد ترد بكلمة error بشكل متقطع، لذلك نحاول حتى ثلاث مرات
+  for (let attempt = 1; attempt <= 3; attempt++) {
+    const lookup = await fetch(lookupUrl, { headers: { Accept: "text/html,application/xhtml+xml,application/json", "User-Agent": "Mozilla/5.0 (compatible; facebook-video-pages/1.0)" }, redirect: "follow", signal: request.signal });
+    if (!lookup.ok) throw new Error("تعذر الاتصال بخدمة استخراج الفيديو. حاول مرة أخرى لاحقًا.");
+    const body = await lookup.text();
+    if (body.trim().toLowerCase() !== "error") return extractDownloadUrl(body);
+    if (attempt < 3) await new Promise((done) => setTimeout(done, attempt * 1000));
   }
+  throw new Error("خدمة الاستخراج لم تستطع جلب هذا الفيديو. تأكد أنه عام، أو حاول لاحقًا.");
 }
 
 async function resolveYouTubeUrl(sourceUrl, request) {
   const prepared = await prepareYouTubeDownload(sourceUrl, request.signal);
-  return noTubeDownloadUrl(prepared.token, "ar");
+  // الرابط المباشر إن وُجد، وإلا صفحة التنزيل كحل احتياطي
+  return (await noTubeDirectUrl(prepared.token, request.signal)) || noTubeDownloadUrl(prepared.token, "ar");
 }
 
 async function resolve(request, env) {
@@ -153,7 +153,10 @@ async function download(request, env) {
   if (new TextEncoder().encode(raw).byteLength > MAX_REQUEST_BYTES) return jsonResponse(413, "request_too_large", "بيانات الرابط أكبر من الحد المسموح.");
   let payload;
   try { payload = JSON.parse(raw); } catch { return jsonResponse(400, "invalid_json", "صيغة الطلب غير صالحة."); }
-  const url = typeof payload?.url === "string" ? payload.url.trim() : "";
+  return downloadVideo(typeof payload?.url === "string" ? payload.url.trim() : "", request, env);
+}
+
+async function downloadVideo(url, request, env) {
   if (!isFacebookUrl(url) && !isYouTubeUrl(url)) return jsonResponse(400, "unsupported_url", "الرابط غير مدعوم. استخدم رابط HTTPS من Facebook أو YouTube.");
   if (isYouTubeUrl(url)) {
     try {
@@ -189,18 +192,7 @@ export default {
       return resolve(request, env);
     }
     if (url.pathname === "/api/download") {
-      if (request.method === "GET") {
-        const sourceUrl = url.searchParams.get("url")?.trim() || "";
-        if (!isFacebookUrl(sourceUrl) && !isYouTubeUrl(sourceUrl)) return jsonResponse(400, "unsupported_url", "الرابط غير مدعوم. استخدم رابط HTTPS من Facebook أو YouTube.");
-        try {
-          const directUrl = isYouTubeUrl(sourceUrl)
-            ? await resolveYouTubeUrl(sourceUrl, request)
-            : await resolveVideoUrl(sourceUrl, env, request);
-          return new Response(null, { status: 302, headers: { Location: directUrl, "Cache-Control": "no-store" } });
-        } catch (error) {
-          return jsonResponse(502, "resolver_failed", error instanceof Error ? error.message : "تعذر استخراج رابط الفيديو.");
-        }
-      }
+      if (request.method === "GET") return downloadVideo(url.searchParams.get("url")?.trim() || "", request, env);
       if (request.method !== "POST") return jsonResponse(405, "method_not_allowed", "استخدم POST لهذا المسار.");
       return download(request, env);
     }
