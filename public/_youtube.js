@@ -33,7 +33,9 @@ async function postForm(server, path, fields, signal, allowEmpty = false) {
 
 export async function prepareYouTubeDownload(sourceUrl, signal) {
   let lastError;
-  for (const server of NOTUBE_SERVERS) {
+  // خطة Cloudflare المجانية تسمح بـ 50 طلبًا خارجيًا فقط، لذلك نجرب 8 خوادم كحد أقصى
+  const servers = [...NOTUBE_SERVERS].sort(() => Math.random() - 0.5).slice(0, 8);
+  for (const server of servers) {
     try {
       const weightText = await postForm(server, "recover_weight.php", {
         url: sourceUrl, format: "mp4", lang: "ar", subscribed: "false"
@@ -61,4 +63,25 @@ export async function prepareYouTubeDownload(sourceUrl, signal) {
 
 export function noTubeDownloadUrl(token, lang = "ar") {
   return `https://notube.net/${lang}/download?token=${encodeURIComponent(token)}`;
+}
+
+// يقرأ رابط الملف المباشر من زر التنزيل في صفحة noTube، ويرجع null إذا لم يجده
+export async function noTubeDirectUrl(token, signal) {
+  for (let attempt = 1; attempt <= 4; attempt++) {
+    try {
+      const response = await fetch(noTubeDownloadUrl(token), { headers: { Accept: "text/html" }, signal });
+      if (response.ok) {
+        const tag = (await response.text()).match(/<a\b[^>]*\bid="downloadButton"[^>]*>/i)?.[0];
+        const href = tag?.match(/\bhref="([^"]+)"/i)?.[1]?.replace(/&amp;/g, "&");
+        if (href) {
+          const url = new URL(href);
+          if (url.protocol === "https:" && url.hostname.endsWith(".notube.net") && url.pathname === "/download.php" && url.searchParams.get("key")) return url.href;
+        }
+      }
+    } catch (error) {
+      if (error?.name === "AbortError") throw error;
+    }
+    if (attempt < 4) await new Promise((done) => setTimeout(done, 2000));
+  }
+  return null;
 }
