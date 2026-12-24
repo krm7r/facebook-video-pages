@@ -119,7 +119,14 @@ async function resolveVideoUrl(sourceUrl, env, request) {
   lookupUrl.searchParams.set("url", sourceUrl);
   const lookup = await fetch(lookupUrl, { headers: { Accept: "text/html,application/xhtml+xml,application/json", "User-Agent": "Mozilla/5.0 (compatible; facebook-video-pages/1.0)" }, redirect: "follow", signal: request.signal });
   if (!lookup.ok) throw new Error("تعذر الاتصال بخدمة استخراج الفيديو. حاول مرة أخرى لاحقًا.");
-  return extractDownloadUrl(await lookup.text());
+  const body = await lookup.text();
+  try {
+    return extractDownloadUrl(body);
+  } catch (error) {
+    // تشخيص مؤقت: يعرض بداية رد الخدمة لمعرفة سبب الفشل
+    const snippet = body.replace(/<(script|style)\b[\s\S]*?<\/\1\s*>/gi, " ").replace(/<[^>]*>/g, " ").replace(/\s+/g, " ").trim().slice(0, 300);
+    throw new Error(`${error.message} [رد الخدمة ${lookup.status}: ${snippet || "فارغ"}]`);
+  }
 }
 
 async function resolveYouTubeUrl(sourceUrl, request) {
