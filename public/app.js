@@ -121,6 +121,14 @@ async function readError(response) {
   }
 }
 
+function youTubeId(value) {
+  const parsed = new URL(value);
+  const parts = parsed.pathname.split("/").filter(Boolean);
+  const id = parsed.hostname === "youtu.be" ? parts[0]
+    : parsed.searchParams.get("v") || (["shorts", "live", "embed"].includes(parts[0]) ? parts[1] : null);
+  return /^[\w-]{11}$/.test(id || "") ? id : null;
+}
+
 async function resolveOne(url, index, row, signal) {
   setRowState(row, "working", "جارٍ التجهيز", "نبحث عن نسخة قابلة للمعاينة…");
   const response = await fetch(`/api/resolve?url=${encodeURIComponent(url)}`, {
@@ -133,9 +141,35 @@ async function resolveOne(url, index, row, signal) {
   const data = await response.json();
   if (!data.ok || typeof data.url !== "string") throw new Error("لم يصل رابط فيديو صالح للمعاينة.");
 
+  if (data.external) {
+    // المعاينة بمشغل يوتيوب الرسمي، والتنزيل من صفحة الخدمة الخارجية
+    const id = youTubeId(url);
+    if (id) {
+      const frame = document.createElement("iframe");
+      frame.className = "result-video";
+      frame.src = `https://www.youtube-nocookie.com/embed/${id}`;
+      frame.title = `معاينة الفيديو ${index}`;
+      frame.referrerPolicy = "strict-origin-when-cross-origin";
+      frame.allow = "encrypted-media; picture-in-picture; fullscreen";
+      frame.style.aspectRatio = "16 / 9";
+      frame.style.width = "100%";
+      frame.style.border = "0";
+      row.media.replaceChildren(frame);
+      row.media.hidden = false;
+    }
+    row.downloadButton.href = data.url;
+    row.downloadButton.removeAttribute("download");
+    const direct = new URL(data.url).pathname === "/download.php";
+    row.downloadButton.textContent = direct ? "تنزيل هذا الفيديو" : "فتح صفحة التنزيل";
+    row.actions.hidden = false;
+    setRowState(row, "ready", "جاهز", direct ? "اضغط «تنزيل هذا الفيديو» لبدء التنزيل." : "اضغط «فتح صفحة التنزيل» لإكمال تنزيل فيديو يوتيوب.");
+    return;
+  }
+
   row.video.src = data.url;
   row.video.load();
-  row.downloadButton.href = data.url;
+  // التنزيل يمر عبر موقعنا حتى يحفظه المتصفح كملف بدل تشغيله
+  row.downloadButton.href = `/api/download?url=${encodeURIComponent(url)}`;
   row.downloadButton.download = `video-${index}.mp4`;
   row.media.hidden = false;
   row.actions.hidden = false;
